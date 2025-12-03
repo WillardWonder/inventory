@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Inventory Tracker</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+        }
+    </style>
+</head>
+<body class="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 p-4">
+    <div id="app" class="max-w-7xl mx-auto">
+        <!-- Content will be inserted here -->
+    </div>
+
+    <script>
+        // SVG Icons
+        const icons = {
+            plus: '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>',
+            edit: '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>',
+            trash: '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>',
+            package: '<svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>',
+            alert: '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>',
+            search: '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>'
+        };
+
+        // State
+        let items = [];
+        let showForm = false;
+        let editingId = null;
+        let searchTerm = '';
+        let formData = {
+            name: '',
+            sku: '',
+            quantity: '',
+            minQuantity: '',
+            category: '',
+            location: '',
+            price: ''
+        };
+
+        // Storage functions
+        async function loadInventory() {
+            const stored = localStorage.getItem('inventory-items');
+            if (stored) {
+                items = JSON.parse(stored);
+            }
+        }
+
+        function saveInventory(newItems) {
+            items = newItems;
+            localStorage.setItem('inventory-items', JSON.stringify(items));
+            render();
+        }
+
+        function handleSubmit() {
+            if (!formData.name || !formData.sku || !formData.quantity || 
+                !formData.minQuantity || !formData.category || !formData.location || !formData.price) {
+                alert('Please fill in all fields');
+                return;
+            }
+
+            if (editingId) {
+                const updatedItems = items.map(item =>
+                    item.id === editingId ? { 
+                        ...formData, 
+                        id: editingId,
+                        quantity: Number(formData.quantity),
+                        minQuantity: Number(formData.minQuantity),
+                        price: Number(formData.price)
+                    } : item
+                );
+                saveInventory(updatedItems);
+                editingId = null;
+            } else {
+                const newItem = {
+                    ...formData,
+                    id: Date.now(),
+                    quantity: Number(formData.quantity),
+                    minQuantity: Number(formData.minQuantity),
+                    price: Number(formData.price)
+                };
+                saveInventory([...items, newItem]);
+            }
+
+            resetForm();
+        }
+
+        function handleEdit(item) {
+            formData = {...item};
+            editingId = item.id;
+            showForm = true;
+            render();
+        }
+
+        function handleDelete(id) {
+            if (confirm('Are you sure you want to delete this item?')) {
+                saveInventory(items.filter(item => item.id !== id));
+            }
+        }
+
+        function resetForm() {
+            formData = {
+                name: '',
+                sku: '',
+                quantity: '',
+                minQuantity: '',
+                category: '',
+                location: '',
+                price: ''
+            };
+            showForm = false;
+            editingId = null;
+            render();
+        }
+
+        function updateFormField(field, value) {
+            formData[field] = value;
+        }
+
+        function updateSearch(value) {
+            searchTerm = value;
+            render();
+        }
+
+        function toggleForm() {
+            showForm = !showForm;
+            if (!showForm) {
+                resetForm();
+            }
+            render();
+        }
+
+        function getFilteredItems() {
+            return items.filter(item =>
+                item.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                item.sku.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                item.category.toLowerCase().includes(searchTerm.toLowerCase())
+            );
+        }
+
+        function getLowStockItems() {
+            return items.filter(item => item.quantity <= item.minQuantity);
+        }
+
+        // Render function
+        function render() {
+            const filteredItems = getFilteredItems();
+            const lowStockItems = getLowStockItems();
+
+            const app = document.getElementById('app');
+            app.innerHTML = `
+                <div class="bg-white rounded-lg shadow-lg p-6 mb-6">
+                    <div class="flex items-center justify-between mb-6">
+                        <div class="flex items-center gap-3">
+                            <div class="text-indigo-600">${icons.package}</div>
+                            <h1 class="text-3xl font-bold text-gray-800">Inventory Tracker</h1>
+                        </div>
+                        <button onclick="toggleForm()" class="flex items-center gap-2 bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition">
+                            ${icons.plus}
+                            Add Item
+                        </button>
+                    </div>
+
+                    ${lowStockItems.length > 0 ? `
+                        <div class="bg-yellow-50 border-l-4 border-yellow-400 p-4 mb-6">
+                            <div class="flex items-center gap-2">
+                                <div class="text-yellow-600">${icons.alert}</div>
+                                <p class="text-yellow-800 font-semibold">
+                                    ${lowStockItems.length} item(s) low in stock
+                                </p>
+                            </div>
+                        </div>
+                    ` : ''}
+
+                    <div class="relative mb-6">
+                        <div class="absolute left-3 top-3 text-gray-400">${icons.search}</div>
+                        <input
+                            type="text"
+                            placeholder="Search items..."
+                            value="${searchTerm}"
+                            oninput="updateSearch(this.value)"
+                            class="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                        />
+                    </div>
+
+                    ${showForm ? `
+                        <div class="bg-gray-50 p-6 rounded-lg mb-6">
+                            <h2 class="text-xl font-semibold mb-4">
+                                ${editingId ? 'Edit Item' : 'Add New Item'}
+                            </h2>
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <input
+                                    type="text"
+                                    placeholder="Item Name"
+                                    value="${formData.name}"
+                                    oninput="updateFormField('name', this.value)"
+                                    class="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                                />
+                                <input
+                                    type="text"
+                                    placeholder="SKU"
+                                    value="${formData.sku}"
+                                    oninput="updateFormField('sku', this.value)"
+                                    class="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                                />
+                                <input
+                                    type="number"
+                                    placeholder="Quantity"
+                                    value="${formData.quantity}"
+                                    oninput="updateFormField('quantity', this.value)"
+                                    class="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                                />
+                                <input
+                                    type="number"
+                                    placeholder="Min Quantity (Alert Level)"
+                                    value="${formData.minQuantity}"
+                                    oninput="updateFormField('minQuantity', this.value)"
+                                    class="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                                />
+                                <input
+                                    type="text"
+                                    placeholder="Category"
+                                    value="${formData.category}"
+                                    oninput="updateFormField('category', this.value)"
+                                    class="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                                />
+                                <input
+                                    type="text"
+                                    placeholder="Location"
+                                    value="${formData.location}"
+                                    oninput="updateFormField('location', this.value)"
+                                    class="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                                />
+                                <input
+                                    type="number"
+                                    step="0.01"
+                                    placeholder="Price"
+                                    value="${formData.price}"
+                                    oninput="updateFormField('price', this.value)"
+                                    class="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                                />
+                            </div>
+                            <div class="flex gap-3 mt-4">
+                                <button
+                                    onclick="handleSubmit()"
+                                    class="bg-indigo-600 text-white px-6 py-2 rounded-lg hover:bg-indigo-700 transition"
+                                >
+                                    ${editingId ? 'Update' : 'Add'} Item
+                                </button>
+                                <button
+                                    onclick="resetForm()"
+                                    class="bg-gray-300 text-gray-700 px-6 py-2 rounded-lg hover:bg-gray-400 transition"
+                                >
+                                    Cancel
+                                </button>
+                            </div>
+                        </div>
+                    ` : ''}
+                </div>
+
+                <div class="bg-white rounded-lg shadow-lg overflow-hidden">
+                    <div class="overflow-x-auto">
+                        <table class="w-full">
+                            <thead class="bg-indigo-600 text-white">
+                                <tr>
+                                    <th class="px-6 py-3 text-left">Name</th>
+                                    <th class="px-6 py-3 text-left">SKU</th>
+                                    <th class="px-6 py-3 text-left">Category</th>
+                                    <th class="px-6 py-3 text-left">Location</th>
+                                    <th class="px-6 py-3 text-right">Quantity</th>
+                                    <th class="px-6 py-3 text-right">Price</th>
+                                    <th class="px-6 py-3 text-right">Total Value</th>
+                                    <th class="px-6 py-3 text-center">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${filteredItems.length === 0 ? `
+                                    <tr>
+                                        <td colspan="8" class="px-6 py-8 text-center text-gray-500">
+                                            No items found. Add your first item to get started!
+                                        </td>
+                                    </tr>
+                                ` : filteredItems.map(item => `
+                                    <tr class="border-b hover:bg-gray-50 ${item.quantity <= item.minQuantity ? 'bg-yellow-50' : ''}">
+                                        <td class="px-6 py-4 font-medium text-gray-900">${item.name}</td>
+                                        <td class="px-6 py-4 text-gray-600">${item.sku}</td>
+                                        <td class="px-6 py-4 text-gray-600">${item.category}</td>
+                                        <td class="px-6 py-4 text-gray-600">${item.location}</td>
+                                        <td class="px-6 py-4 text-right">
+                                            <span class="${item.quantity <= item.minQuantity ? 'text-yellow-700 font-semibold' : ''}">
+                                                ${item.quantity}
+                                            </span>
+                                        </td>
+                                        <td class="px-6 py-4 text-right">$${item.price.toFixed(2)}</td>
+                                        <td class="px-6 py-4 text-right font-semibold">
+                                            $${(item.quantity * item.price).toFixed(2)}
+                                        </td>
+                                        <td class="px-6 py-4">
+                                            <div class="flex justify-center gap-2">
+                                                <button
+                                                    onclick='handleEdit(${JSON.stringify(item)})'
+                                                    class="text-blue-600 hover:text-blue-800 transition"
+                                                >
+                                                    ${icons.edit}
+                                                </button>
+                                                <button
+                                                    onclick="handleDelete(${item.id})"
+                                                    class="text-red-600 hover:text-red-800 transition"
+                                                >
+                                                    ${icons.trash}
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                `).join('')}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                ${items.length > 0 ? `
+                    <div class="bg-white rounded-lg shadow-lg p-6 mt-6">
+                        <h2 class="text-xl font-semibold mb-4">Summary</h2>
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <div class="bg-blue-50 p-4 rounded-lg">
+                                <p class="text-gray-600 text-sm">Total Items</p>
+                                <p class="text-2xl font-bold text-blue-600">${items.length}</p>
+                            </div>
+                            <div class="bg-green-50 p-4 rounded-lg">
+                                <p class="text-gray-600 text-sm">Total Inventory Value</p>
+                                <p class="text-2xl font-bold text-green-600">
+                                    $${items.reduce((sum, item) => sum + (item.quantity * item.price), 0).toFixed(2)}
+                                </p>
+                            </div>
+                            <div class="bg-yellow-50 p-4 rounded-lg">
+                                <p class="text-gray-600 text-sm">Low Stock Items</p>
+                                <p class="text-2xl font-bold text-yellow-600">${lowStockItems.length}</p>
+                            </div>
+                        </div>
+                    </div>
+                ` : ''}
+            `;
+        }
+
+        // Initialize
+        loadInventory();
+        render();
+    </script>
+</body>
+</html>
